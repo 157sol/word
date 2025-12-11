@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <title>단어 파티 – 멀티 문장 게임</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0f172a" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="stylesheet" href="/styles.css" />
+    <script src="/socket.io/socket.io.js"></script>
+    <script defer src="/app.js"></script>
+  </head>
+  <body>
+    <main class="app-shell">
+      <header class="app-header">
+        <h1 class="logo-title">단어 파티</h1>
+        <p class="logo-sub">
+          랜덤 제시어로 최고의 문장을 만들어 최고의 우승자를 겨루는 게임 🎮🧠
+        </p>
+      </header>
+
+      <!-- 왼쪽: 참가자 목록 -->
+      <aside class="sidebar">
+        <h2 class="sidebar-title">참가자 목록</h2>
+        <ul id="player-list" class="player-list"></ul>
+      </aside>
+
+      <!-- 중앙: 메인 화면들 -->
+      <section class="screen" id="screen-join">
+        <div class="card">
+          <h2>로비</h2>
+          <p class="hint">
+            먼저 닉네임을 정하고, 새 방을 만들거나 친구가 알려준 방 코드로 입장해요 🌈
+          </p>
+
+          <label class="field">
+            <span>닉네임</span>
+            <input
+              id="nickname-input"
+              type="text"
+              maxlength="12"
+              placeholder="예: 버거트월킹"
+            />
+          </label>
+
+          <label class="field">
+            <span>방 코드 (기존 방 입장)</span>
+            <input
+              id="room-code-input"
+              type="text"
+              maxlength="6"
+              placeholder="예: AB3F"
+            />
+          </label>
+
+          <div class="join-actions">
+            <button id="create-room-btn" class="btn primary">새 방 만들기</button>
+            <button id="join-room-btn" class="btn secondary">방 입장</button>
+          </div>
+
+          <p class="tiny-hint">
+            • 새 방 만들기: 방장이 되어 설정을 조절할 수 있어요.<br />
+            • 방 입장: 친구한테 받은 방 코드를 입력하고 들어가요.
+          </p>
+
+          <p id="join-error" class="error-text"></p>
+        </div>
+      </section>
+
+      <section class="screen hidden" id="screen-lobby">
+        <div class="card">
+          <h2>방 대기실</h2>
+          <p class="tiny-hint">
+            방 코드:
+            <span id="room-id-display" class="room-id-pill"></span>
+            (친구들에게 이 코드를 알려주세요)
+          </p>
+
+          <!-- 방장용 설정 -->
+          <div id="host-settings" class="settings-grid hidden">
+            <div class="field">
+              <span>최대 인원</span>
+              <input id="max-players-input" type="number" min="2" max="16" />
+            </div>
+            <div class="field">
+              <span>라운드 수</span>
+              <input id="max-rounds-input" type="number" min="1" max="20" />
+            </div>
+            <div class="field">
+              <span>투표 시간 (초)</span>
+              <input id="vote-time-input" type="number" min="5" max="120" />
+            </div>
+            <div class="field">
+              <span>라운드당 단어 개수</span>
+              <input id="word-count-input" type="number" min="1" max="5" />
+            </div>
+
+            <button id="start-game-btn" class="btn primary">게임 시작</button>
+          </div>
+
+          <!-- 참가자용: 설정 요약 보여주기 -->
+          <div id="lobby-info" class="info-box"></div>
+        </div>
+      </section>
+
+      <section class="screen hidden" id="screen-writing">
+        <div class="card">
+          <h2>
+            문장 작성 라운드
+            <span id="round-label" class="badge-round"></span>
+          </h2>
+          <p class="words-line">
+            제시어:
+            <span id="words-display"></span>
+          </p>
+          <p class="tiny-hint">
+            • 모든 제시어를 포함한 <b>자연스러운 한 문장</b>을 써야 해요.<br />
+            • 제시어만 순서만 바꿔 나열한 문장은 금지예요.
+          </p>
+
+          <textarea
+            id="sentence-input"
+            rows="4"
+            placeholder="여기에 문장을 적고 제출 버튼을 눌러줘요."
+          ></textarea>
+          <p id="sentence-error" class="error-text"></p>
+
+          <div class="writing-actions">
+            <button id="submit-sentence-btn" class="btn primary">
+              문장 제출
+            </button>
+            <span id="writing-status" class="status-tag"></span>
+          </div>
+
+          <p id="writing-host-tip" class="tiny-hint hidden">
+            방장: 모두 제출하면 “투표 시작” 버튼이 활성화돼요.
+          </p>
+          <button id="start-voting-btn" class="btn secondary hidden">
+            투표 시작
+          </button>
+        </div>
+      </section>
+
+      <section class="screen hidden" id="screen-voting">
+        <div class="card">
+          <h2>투표 시간</h2>
+          <p class="words-line">
+            제시어:
+            <span id="words-display-vote"></span>
+          </p>
+          <p class="vote-timer">
+            남은 시간:
+            <span id="vote-timer-value">-</span>초
+          </p>
+
+          <div id="vote-list" class="vote-list"></div>
+
+          <button id="submit-votes-btn" class="btn primary">
+            투표 제출
+          </button>
+          <p id="vote-status" class="status-tag"></p>
+        </div>
+      </section>
+
+      <section class="screen hidden" id="screen-results">
+        <div class="card">
+          <h2>최종 랭킹</h2>
+          <div id="ranking-list" class="ranking-list"></div>
+          <button id="reset-game-btn" class="btn secondary">
+            새 게임 준비하기
+          </button>
+        </div>
+      </section>
+
+      <!-- 오른쪽: 채팅 + 점수판 -->
+      <aside class="right-panel hidden" id="right-panel">
+        <div class="card chat-card">
+          <h2 class="card-title-small">💬 실시간 채팅</h2>
+          <div id="chat-messages" class="chat-messages"></div>
+          <div class="chat-input-row">
+            <input
+              id="chat-input"
+              type="text"
+              maxlength="200"
+              placeholder="메시지 입력..."
+            />
+            <button id="chat-send-btn" class="btn secondary btn-sm">
+              전송
+            </button>
+          </div>
+        </div>
+
+        <div class="card score-card">
+          <h2 class="card-title-small">🏆 점수판</h2>
+          <div id="scoreboard" class="scoreboard"></div>
+          <p class="tiny-hint">
+            라운드마다 받은 점수가 합산돼요. 결과 화면에서는 순위까지 보여줌 ✨
+          </p>
+        </div>
+      </aside>
+
+      <!-- 모달 (제출 완료 팝업) -->
+      <div id="modal-backdrop" class="modal-backdrop hidden">
+        <div class="modal">
+          <h3 id="modal-title">알림</h3>
+          <p id="modal-message"></p>
+          <button id="modal-close-btn" class="btn primary">확인</button>
+        </div>
+      </div>
+    </main>
+  </body>
+</html>
